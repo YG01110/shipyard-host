@@ -1,0 +1,92 @@
+# Render Blueprint for Shipyard. Import this repository as a Blueprint in Render;
+# Render will ask for every `sync: false` secret.
+#
+# Public traffic:
+#   shipyard-host.yashgupta.dev       -> shipyard-host-web
+#   api.shipyard-host.yashgupta.dev   -> shipyard-host-api
+#   *.shipyard-host.yashgupta.dev     -> shipyard-host-edge (the single wildcard ingress)
+services:
+  - type: web
+    name: shipyard-host-web
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      # Docker env vars are also build args on Render, so these values are
+      # compiled into the Next.js browser bundle.
+      - key: NEXT_PUBLIC_UPLOAD_API_URL
+        value: https://api.shipyard-host.yashgupta.dev
+      - key: NEXT_PUBLIC_SITE_DOMAIN
+        value: shipyard-host.yashgupta.dev
+
+  - type: web
+    name: shipyard-host-api
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: apps/upload-service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: shipyard-host-redis
+          property: connectionString
+      - key: ACCESS_KEY_ID
+        sync: false
+      - key: SECRET_ACCESS_KEY
+        sync: false
+      - key: ENDPOINT
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+
+  - type: worker
+    name: shipyard-host-worker
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: apps/deploy-service/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: shipyard-host-redis
+          property: connectionString
+      - key: ACCESS_KEY_ID
+        sync: false
+      - key: SECRET_ACCESS_KEY
+        sync: false
+      - key: ENDPOINT
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+
+  - type: web
+    name: shipyard-host-edge
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: apps/request-handler/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ACCESS_KEY_ID
+        sync: false
+      - key: SECRET_ACCESS_KEY
+        sync: false
+      - key: ENDPOINT
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+
+  - type: keyvalue
+    name: shipyard-host-redis
+    plan: starter
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
